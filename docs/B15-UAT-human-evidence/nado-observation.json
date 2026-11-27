@@ -1,0 +1,22 @@
+{
+  "participant": "nado",
+  "role": "analyst",
+  "execution_mode": "playwright_uat_dry_run",
+  "human_attested": false,
+  "completed": true,
+  "duration_ms": 4612,
+  "duration_limit_ms": 600000,
+  "steps": [
+    "login",
+    "select_defense",
+    "create_map_prediction",
+    "complete_seven_bp_actions",
+    "sign_immutable_decision"
+  ],
+  "evidence": {
+    "signed_button_disabled": true,
+    "console_errors": [],
+    "page_errors": []
+  },
+  "generated_at": "2026-11-25T07:00:19.554Z"
+}

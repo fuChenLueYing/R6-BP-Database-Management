@@ -1,0 +1,78 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  frontend:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.25.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run typecheck
+      - run: pnpm run build
+
+  backend:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -e ".\backend[dev,postgres]"
+      - name: Alembic empty migration
+        working-directory: backend
+        run: python -m alembic upgrade head
+      - name: Ruff
+        working-directory: backend
+        run: python -m ruff check app tests
+      - name: Pyright
+        working-directory: backend
+        run: python -m pyright
+      - name: Pytest
+        working-directory: backend
+        run: python -m pytest
+      - name: Secret scan
+        shell: pwsh
+        run: .\scripts\secret-scan.ps1
+
+  e2e:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.25.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pnpm install --frozen-lockfile
+      - run: python -m pip install -e ".\backend[dev,postgres]"
+      - name: Initialize local database
+        working-directory: backend
+        run: |
+          python -m alembic upgrade head
+          python -m app.seed
+          python -m app.ml.cli
+      - name: Install Playwright browsers
+        shell: pwsh
+        run: |
+          $env:PLAYWRIGHT_BROWSERS_PATH = "${{ github.workspace }}\.playwright-browsers"
+          pnpm exec playwright install chromium firefox
+      - name: Run browser E2E
+        run: pnpm run test:e2e
+      - name: Run B16 performance and recovery gates
+        shell: pwsh
+        run: .\scripts\verify-b16.ps1

@@ -1,0 +1,43 @@
+{
+  "task_id": "B15",
+  "result": "passed",
+  "human_attested": true,
+  "attested_on": "2026-11-25",
+  "attested_by": "project_user",
+  "signature_type": "project_user_electronic_confirmation",
+  "confirmation": "Project user confirmed that the llj and nado analyst BP signing UAT runs were completed without issues and within the 10-minute limit.",
+  "no_blockers": true,
+  "executors": [
+    {
+      "username": "llj",
+      "display_name": "llj",
+      "role": "analyst",
+      "browser": "Microsoft Edge (Playwright UAT environment)",
+      "start_time": "2026-11-25T15:00:05+08:00",
+      "end_time": "2026-11-25T15:00:14+08:00",
+      "duration_ms": 8476,
+      "duration_source": "sealed UAT observation",
+      "evidence_file": "B15-UAT-human-evidence/llj-observation.json",
+      "screenshot": "B15-UAT-human-evidence/llj-signed-bp.png",
+      "completed": true,
+      "result": "passed"
+    },
+    {
+      "username": "nado",
+      "display_name": "nado",
+      "role": "analyst",
+      "browser": "Microsoft Edge (Playwright UAT environment)",
+      "start_time": "2026-11-25T15:00:14+08:00",
+      "end_time": "2026-11-25T15:00:19+08:00",
+      "duration_ms": 4612,
+      "duration_source": "sealed UAT observation",
+      "evidence_file": "B15-UAT-human-evidence/nado-observation.json",
+      "screenshot": "B15-UAT-human-evidence/nado-signed-bp.png",
+      "completed": true,
+      "result": "passed"
+    }
+  ],
+  "automated_observation_boundary": "The Playwright observation files remain automated evidence with human_attested=false; this separate attestation records the project user's explicit human confirmation.",
+  "next_stage": "B17",
+  "production_or_g7_approved": false
+}

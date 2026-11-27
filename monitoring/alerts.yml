@@ -1,0 +1,46 @@
+groups:
+  - name: mapbp-runtime
+    rules:
+      - alert: MapbpApiDown
+        expr: up{job="mapbp-api"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: MapBP API metrics target is unavailable
+          runbook: docs/runbooks/B17-deploy-runbook.md#api-down
+
+      - alert: MapbpReadinessProbeFailing
+        expr: probe_success{job="mapbp-probe"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: MapBP readiness probe is failing
+          runbook: docs/runbooks/B17-deploy-runbook.md#api-down
+
+      - alert: MapbpHigh5xxRate
+        expr: |
+          sum(rate(mapbp_http_responses_total{status_class="5xx"}[5m]))
+          /
+          clamp_min(sum(rate(mapbp_http_requests_total[5m])), 0.001)
+          > 0.05
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: MapBP 5xx ratio exceeds 5 percent
+          runbook: docs/runbooks/B17-deploy-runbook.md#high-error-rate
+
+      - alert: MapbpP95LatencyHigh
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum(rate(mapbp_http_request_duration_seconds_bucket[5m])) by (le)
+          ) > 5
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: MapBP HTTP P95 latency exceeds five seconds
+          runbook: docs/runbooks/B17-deploy-runbook.md#latency

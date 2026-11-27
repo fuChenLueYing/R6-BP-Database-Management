@@ -1,0 +1,50 @@
+{
+	admin off
+	auto_https disable_redirects
+	persist_config off
+	skip_install_trust
+	storage file_system {
+		root E:/zsglxt/runtime/caddy/data
+	}
+}
+
+https://127.0.0.1:8443 {
+	bind 127.0.0.1
+	tls internal
+
+	@api path /api/* /healthz /readyz /metrics* /openapi.json /docs* /redoc*
+	handle @api {
+		reverse_proxy {$MAPBP_LOCAL_API}
+	}
+
+	handle {
+		root * {$MAPBP_LOCAL_ROOT}
+		try_files {path} /index.html
+		file_server
+	}
+
+	log {
+		output file E:/zsglxt/runtime/caddy/access.log
+		format json
+	}
+}
+
+http://127.0.0.1:4176 {
+	bind 127.0.0.1
+
+	@api path /api/* /healthz /readyz /metrics* /openapi.json /docs* /redoc*
+	handle @api {
+		reverse_proxy {$MAPBP_LOCAL_API}
+	}
+
+	handle {
+		root * {$MAPBP_LOCAL_ROOT}
+		try_files {path} /index.html
+		file_server
+	}
+
+	log {
+		output file E:/zsglxt/runtime/caddy/gui-access.log
+		format json
+	}
+}

@@ -1,0 +1,212 @@
+name: mapbp
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
+services:
+  db:
+    image: postgres:16-alpine
+    env_file:
+      - .env.docker
+    environment:
+      POSTGRES_DB: mapbp
+      POSTGRES_USER: mapbp
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.docker}
+    volumes:
+      - mapbp_postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mapbp -d mapbp"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+    networks: [backplane]
+    logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - mapbp_redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+    networks: [backplane]
+    logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
+
+  api:
+    build:
+      context: ./backend
+    image: ${MAPBP_API_IMAGE:-mapbp-api:local}
+    env_file:
+      - .env.docker
+    environment:
+      MAPBP_ENVIRONMENT: production
+      MAPBP_DEBUG: "false"
+      MAPBP_DATABASE_URL: postgresql+psycopg://mapbp:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.docker}@db:5432/mapbp
+      MAPBP_JWT_SECRET: ${MAPBP_JWT_SECRET:?Set MAPBP_JWT_SECRET in .env.docker}
+      MAPBP_CORS_ORIGINS: ${MAPBP_CORS_ORIGINS:?Set MAPBP_CORS_ORIGINS in .env.docker}
+      MAPBP_SEED_DEMO_DATA: "false"
+      MAPBP_AUTO_CREATE_SCHEMA: "false"
+      MAPBP_LIQUIPEDIA_MODE: ${MAPBP_LIQUIPEDIA_MODE:-manual_only}
+      MAPBP_LIQUIPEDIA_API_URL: ${MAPBP_LIQUIPEDIA_API_URL:-}
+      MAPBP_LIQUIPEDIA_API_KEY: ${MAPBP_LIQUIPEDIA_API_KEY:-}
+      MAPBP_R6TV_MODE: ${MAPBP_R6TV_MODE:-manual_csv_zip}
+      MAPBP_R6TV_API_URL: ${MAPBP_R6TV_API_URL:-}
+      MAPBP_R6TV_API_KEY: ${MAPBP_R6TV_API_KEY:-}
+    expose:
+      - "8000"
+    volumes:
+      - mapbp_artifacts:/app/artifacts
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/readyz', timeout=3)",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    networks: [backplane]
+    logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
+
+  web:
+    build:
+      context: .
+      dockerfile: web/Dockerfile
+      args:
+        VITE_API_BASE_URL: "/"
+    image: ${MAPBP_WEB_IMAGE:-mapbp-web:local}
+    expose:
+      - "8080"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1:8080/web-healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /var/cache/nginx
+      - /var/run
+    networks: [backplane]
+    logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
+
+  caddy:
+    image: caddy:2.8.4-alpine
+    environment:
+      MAPBP_SITE_ADDRESS: ${MAPBP_SITE_ADDRESS:?Set MAPBP_SITE_ADDRESS in .env.docker}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - mapbp_caddy_data:/data
+      - mapbp_caddy_config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+      web:
+        condition: service_healthy
+    restart: unless-stopped
+    networks: [edge, backplane]
+    logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d
+      - --web.enable-lifecycle
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - mapbp_prometheus:/prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+    depends_on:
+      api:
+        condition: service_healthy
+      alertmanager:
+        condition: service_started
+      blackbox:
+        condition: service_started
+    restart: unless-stopped
+    networks: [backplane]
+    logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
+
+  alertmanager:
+    image: prom/alertmanager:v0.28.1
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+      - --storage.path=/alertmanager
+    volumes:
+      - ./monitoring/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - mapbp_alertmanager:/alertmanager
+    ports:
+      - "127.0.0.1:9093:9093"
+    restart: unless-stopped
+    networks: [backplane]
+    logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
+
+  blackbox:
+    image: prom/blackbox-exporter:v0.25.0
+    command:
+      - --config.file=/etc/blackbox_exporter/config.yml
+    volumes:
+      - ./monitoring/blackbox.yml:/etc/blackbox_exporter/config.yml:ro
+    expose:
+      - "9115"
+    restart: unless-stopped
+    networks: [backplane]
+    logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
+
+networks:
+  edge:
+  backplane:
+    internal: true
+
+volumes:
+  mapbp_postgres:
+  mapbp_redis:
+  mapbp_artifacts:
+  mapbp_caddy_data:
+  mapbp_caddy_config:
+  mapbp_prometheus:
+  mapbp_alertmanager:
