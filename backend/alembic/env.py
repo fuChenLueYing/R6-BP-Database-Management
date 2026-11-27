@@ -1,4 +1,5 @@
 from logging.config import fileConfig
+from pathlib import Path
 
 from alembic import context
 from sqlalchemy import engine_from_config, pool
@@ -10,6 +11,10 @@ from app.models import Base
 config = context.config
 settings = get_settings()
 config.set_main_option("sqlalchemy.url", settings.database_url.replace("%", "%%"))
+
+if settings.database_url.startswith("sqlite:///"):
+    db_path = Path(settings.database_url.removeprefix("sqlite:///"))
+    db_path.parent.mkdir(parents=True, exist_ok=True)
 
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
