@@ -13,13 +13,22 @@ $patterns = @(
   "AIza[0-9A-Za-z_-]{35}"
 )
 
-foreach ($pattern in $patterns) {
-  $matches = & rg -n --hidden -g "!node_modules/**" -g "!.venv/**" $pattern $scanRoots
-  if ($LASTEXITCODE -eq 0) {
-    throw "Potential secret pattern detected: $pattern`n$matches"
+$scanFiles = foreach ($scanRoot in $scanRoots) {
+  if (-not (Test-Path -LiteralPath $scanRoot)) {
+    throw "Secret scan root does not exist: $scanRoot"
   }
-  if ($LASTEXITCODE -gt 1) {
-    throw "Secret scan failed for pattern: $pattern"
+  Get-ChildItem -LiteralPath $scanRoot -File -Recurse | Where-Object {
+    $_.FullName -notmatch "[\\/](node_modules|\.venv)[\\/]"
+  }
+}
+
+foreach ($pattern in $patterns) {
+  $matches = $scanFiles | Select-String -Pattern $pattern
+  if ($matches) {
+    $rendered = $matches | ForEach-Object {
+      "$($_.Path):$($_.LineNumber):$($_.Line)"
+    }
+    throw "Potential secret pattern detected: $pattern`n$($rendered -join "`n")"
   }
 }
 
@@ -30,4 +39,3 @@ if ($envExample -notmatch "MAPBP_LIQUIPEDIA_API_URL=\s*(\r?\n|$)" -or
 }
 
 Write-Output "Secret scan passed; Liquipedia API placeholders are blank."
-$global:LASTEXITCODE = 0
